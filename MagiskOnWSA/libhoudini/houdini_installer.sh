@@ -375,6 +375,22 @@ make_changes() {
         echo "Warning: init.windows_x86_64.rc not found at $INIT_WINDOWS_RC"
     fi
 
+    # --- scudo allocator crash fix (#685): ship patched libc + boot-time bind ---
+    # The runtime APEX libc faults in scudo_mallinfo under houdini. Bind-mount a
+    # patched libc over it at boot (on-disk APEX untouched) and reload framework.
+    echo "Installing scudo libc fix (#685)..."
+    sudo cp "$HOUDINI_LOCAL_PATH/etc/libc_scudo_fix.sh" "$VENDOR_MNT/etc/libc_scudo_fix.sh" || abort "Failed to copy libc_scudo_fix.sh"
+    sudo cp "$HOUDINI_LOCAL_PATH/etc/libc_scudo_patched.so" "$VENDOR_MNT/etc/libc_scudo_patched.so" || abort "Failed to copy libc_scudo_patched.so"
+    sudo chown root:root "$VENDOR_MNT/etc/libc_scudo_fix.sh" "$VENDOR_MNT/etc/libc_scudo_patched.so"
+    sudo chmod 755 "$VENDOR_MNT/etc/libc_scudo_fix.sh"
+    sudo chmod 644 "$VENDOR_MNT/etc/libc_scudo_patched.so"
+    sudo setfattr -n security.selinux -v "u:object_r:vendor_configs_file:s0" "$VENDOR_MNT/etc/libc_scudo_fix.sh"
+    sudo setfattr -n security.selinux -v "u:object_r:same_process_hal_file:s0" "$VENDOR_MNT/etc/libc_scudo_patched.so"
+    if [ -f "$INIT_WINDOWS_RC" ]; then
+        printf '\non property:sys.boot_completed=1\n    exec -- /system/bin/sh /vendor/etc/libc_scudo_fix.sh\n' | sudo tee -a "$INIT_WINDOWS_RC" >/dev/null
+        sudo setfattr -n security.selinux -v "u:object_r:vendor_configs_file:s0" "$INIT_WINDOWS_RC"
+    fi
+
     # Set timestamps for all files in vendor and system mounts
     echo "Setting timestamps for all files in vendor and system mounts..."
     sudo find "$VENDOR_MNT" -exec touch -hamt 200901010000.00 {} \; 2>/dev/null || echo "Warning: Failed to set timestamps for some vendor files"
