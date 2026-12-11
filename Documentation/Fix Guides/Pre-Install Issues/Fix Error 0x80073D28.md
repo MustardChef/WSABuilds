@@ -1,85 +1,74 @@
-# Installing WSABuilds on a standard (non-admin) user account
+# WSABuilds &nbsp; &nbsp; <img src="https://img.shields.io/github/downloads/MustardChef/WSABuilds/total?label=Total%20Downloads&style=for-the-badge"/> &nbsp; 
 
-Related upstream report: MustardChef/WSABuilds#827.
+---
+## Issue: <br /> Error 0x80073D28 (or 0x80073CFB) when installing WSA on a standard (non-admin) user account
+### Preface:
+##### This issue happens when the PC has a separate administrator account and WSA is installed for a standard user account (reported in [issue #827](https://github.com/MustardChef/WSABuilds/issues/827)). There are two causes:
 
-## Why it fails
+##### **1. 0x80073D28 "administrator privileges are required to install packaged service":** WSA contains a Windows service (``WsaService``). Windows only lets this service be registered by a user whose *own* account is an administrator. When a standard user runs ``Run.bat`` and enters the admin account's password in the UAC prompt, the installer runs **as the admin account**, not as the standard user, so WSA can never be registered for the standard user this way.
 
-WSABuilds is installed with `Add-AppxPackage -Register .\AppxManifest.xml`.
-That is a *developer-mode, per-user registration of loose files*, and it has
-two hard limits:
+##### **2. 0x80073CFB "another user has already installed an unpackaged version":** ``Run.bat`` registers WSA straight from the extracted folder (Developer Mode registration). That kind of registration can only belong to **one user account at a time**, so if WSA is already registered on another account, it cannot be registered again on a second one.
 
-1. **The package contains a packaged Windows service** (`WsaService`,
-   `desktop6:Service ... StartAccount="localSystem"`). Windows only lets a
-   per-user registration create that service when the *registering user's
-   own token* is an administrator.
-   - A standard user registering it gets **0x80073D28**
-     (`ERROR_PACKAGED_SERVICE_REQUIRES_ADMIN_PRIVILEGES`).
-   - "Run as administrator" from a standard account does not help: UAC asks
-     for the *admin account's* credentials, so the elevated PowerShell runs
-     **as the admin account**, and anything it registers belongs to the admin,
-     not to the standard user.
-2. **A loose-file registration can belong to only one user at a time.** If any
-   other account already has it registered, the next user gets
-   **0x80073CFB** ("another user has already installed an unpackaged version").
+---
+## Solution
 
-The official WSA avoided both because the Microsoft Store installed a signed
-package system-wide. WSABuilds packages are modified, so Microsoft's signature
-no longer applies and the loose-file route is the only one that works out of
-the box.
+##### The workaround is to make the standard user an administrator for a few minutes, install WSA *from that user's own account*, then make the account standard again. WSA keeps working afterwards.
 
-## Workaround: register it as the standard user while that user is briefly an admin
+<br />
 
-This makes the standard account the one (and only) owner of the registration.
-Afterwards the account goes back to standard and WSA keeps working, because the
-service was created during registration and is started by the app itself.
+**1. Sign in to the administrator account, open PowerShell (as Admin) and remove WSA from every account:**
 
-1. **On the admin account**, remove WSA from every account and clean up:
+```powershell
+Get-AppxPackage -AllUsers -Name "MicrosoftCorporationII.WindowsSubsystemForAndroid" | Remove-AppxPackage -AllUsers
+```
 
-   ```powershell
-   Get-AppxPackage -AllUsers -Name MicrosoftCorporationII.WindowsSubsystemForAndroid | Remove-AppxPackage -AllUsers
-   ```
+<br />
 
-2. **On the admin account**, temporarily add the standard user to Administrators
-   (replace `DailyUser`):
+**2. Still on the administrator account, temporarily add the standard user to the Administrators group (replace ``DailyUser`` with the standard account's name):**
 
-   ```powershell
-   Add-LocalGroupMember -Group Administrators -Member DailyUser
-   ```
+```powershell
+Add-LocalGroupMember -Group Administrators -Member DailyUser
+```
 
-3. **Sign out of the standard account completely and sign back in** (group
-   changes only apply to a new sign-in).
-4. **On the standard account**, run `Run.bat` from the WSA folder and accept the
-   UAC prompt. It now elevates as *this* user.
-5. Check it worked, still on the standard account:
+<br />
 
-   ```powershell
-   Get-AppxPackage MicrosoftCorporationII.WindowsSubsystemForAndroid
-   ```
+**3. Sign out, then sign in to the standard user account (the group change only applies after signing in again)**
 
-6. **On the admin account**, make the user standard again, then have them sign
-   out and back in:
+<br />
 
-   ```powershell
-   Remove-LocalGroupMember -Group Administrators -Member DailyUser
-   ```
+**4. Make sure the extracted WSA folder is somewhere this account can read, such as ``C:\WSA`` (not inside the admin account's user folder)**
 
-Notes:
+<br />
 
-- Keep the WSA folder somewhere the standard user can read, such as
-  `C:\WSA`, not inside the admin's profile.
-- Updating WSA later needs the same steps (2 to 6), because updating
-  re-registers the package.
-- Only one account on the PC can have WSA at a time (limit 2 above). To move it
-  to another account, unregister it first with step 1.
+**5. Run ``Run.bat`` and click Yes on the UAC prompt. It now runs as this account, so WSA is registered for this account**
 
-## Status
+<br />
 
-The cause is confirmed from Windows' error codes and how UAC elevation works.
-The workaround follows from that but has **not yet been tested on a
-two-account machine**. Please report back in the fork's issues if it does or
-does not work for you.
+**6. Sign out, sign in to the administrator account, and make the account standard again:**
 
-A true all-users install (signed MSIX + `Add-AppxProvisionedPackage`) would
-remove both limits, but needs the package re-signed with a local certificate
-and the two `.sccd` custom-capability files rewritten for that certificate.
-That is not implemented yet.
+```powershell
+Remove-LocalGroupMember -Group Administrators -Member DailyUser
+```
+
+<br />
+
+**7. Sign in to the standard account again and open WSA**
+
+<br />
+
+##### Notes:
+- Only one account on the PC can have WSA at a time. To move it to another account, repeat from step 1.
+- Updating WSA re-registers it, so updates need steps 2 to 7 again.
+
+> [!WARNING]
+> This workaround follows from how Windows handles packaged services and UAC, but it has not yet been confirmed on a two-account PC. If it does or does not work for you, please comment on [issue #827](https://github.com/MustardChef/WSABuilds/issues/827).
+
+<br />
+
+---
+
+## Have futher question or need help?
+
+#### Join the Discord if you have any other questions or need help!
+
+[<img src="https://invidget.switchblade.xyz/2thee7zzHZ" style="width: 400px;"/>](https://discord.gg/2thee7zzHZ)
