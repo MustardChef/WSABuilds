@@ -141,7 +141,9 @@ Function Request-Restart {
         # RunOnce runs Run.bat once at the next sign-in, then Windows removes the entry
         Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce" -Name "WSABuildsInstaller" -Value "`"$PSScriptRoot\Run.bat`""
         Stop-Transcript -ErrorAction SilentlyContinue | Out-Null
-        Restart-Computer -Confirm
+        # Pressing y above is the confirmation, so no second -Confirm prompt here.
+        # A second prompt that the user declines would leave the RunOnce entry behind.
+        Restart-Computer
     }
     Exit-Installer 1
 }
