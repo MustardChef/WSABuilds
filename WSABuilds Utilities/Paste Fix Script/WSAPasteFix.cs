@@ -1,11 +1,39 @@
-// WSA Paste Fix
-// Some Android apps (games such as Roblox and anything built on a native
-// engine) ignore Ctrl+V inside Windows Subsystem for Android, even though
-// right-click > Paste works. This helper watches for Ctrl+V while an Android
-// window is in front, swallows it, and types the Windows clipboard text into
-// the focused Android field with `adb shell input text`.
+// WSAPasteFix
+// Version: 0.0.1a
 //
-// Compiled at runtime by WSA-PasteFix.ps1 (Add-Type), no build step needed.
+//
+// This file is part of the WSABuilds project.
+//
+// WSAPasteFix is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as
+// published by the Free Software Foundation, either version 3 of the
+// License, or (at your option) any later version.
+//
+// WSAPasteFix is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with WSAPasteFix.  If not, see <https://www.gnu.org/licenses/>.
+//
+// Copyright (C) 2026 NotMe2007
+//
+//
+// How it works:
+//   A low-level keyboard hook (WH_KEYBOARD_LL) watches for Ctrl+V. If the
+//   window in front belongs to WsaClient.exe (every Android app window does),
+//   the key press is swallowed and the clipboard text is typed into the
+//   focused Android field with `adb shell input text`.
+//
+//   `input text` has two quirks this works around:
+//     - it turns "%s" into a space, so "%s" is sent as "%" then "s";
+//     - a newline can't be passed safely, so each line break is sent as
+//       KEYCODE_ENTER (66).
+//   Each line is pushed to the device as a file and read with $(cat ...) so
+//   quotes, $ and backticks in the text are never interpreted by the shell.
+//
+// Compiled at runtime by WSAPasteFix.ps1 (Add-Type), no build step needed.
 
 using System;
 using System.Collections.Generic;
@@ -16,7 +44,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
-public static class WsaPasteFix
+public static class WSAPasteFix
 {
     const int WH_KEYBOARD_LL = 13;
     const int WM_KEYDOWN = 0x0100;
